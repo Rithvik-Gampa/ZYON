@@ -21,7 +21,7 @@ import {
   listMemories,
   saveStoredSettings,
   updateMemoryRow,
-} from '../database/sqlite.ts';
+} from '../database/postgres.ts';
 import {
   getHindsightStatus,
   recallMemories,
@@ -75,11 +75,11 @@ function getMeaningfulTokens(value: string): string[] {
     .filter((token) => token.length >= 3 && !stopWords.has(token));
 }
 
-function hasPotentialMemoryMatch(question: string): boolean {
+async function hasPotentialMemoryMatch(question: string): Promise<boolean> {
   const queryTokens = getMeaningfulTokens(question);
   if (queryTokens.length === 0) return false;
 
-  const savedMemories = listMemories();
+  const savedMemories = await listMemories();
   return savedMemories.some((memory) => {
     const memoryText = [
       memory.description,
@@ -106,9 +106,9 @@ function getSafeErrorMessage(error: unknown): string {
   return 'The request could not be completed. Please try again shortly.';
 }
 
-apiRouter.get('/health', (_req: Request, res: Response) => {
+apiRouter.get('/health', async (_req: Request, res: Response) => {
   const hindsight = getHindsightStatus();
-  const memories = listMemories();
+  const memories = await listMemories();
   res.json({
     status: 'ok',
     service: BRAND.name,
@@ -124,7 +124,7 @@ apiRouter.get('/health', (_req: Request, res: Response) => {
       savedCount: memories.length,
     },
     storage: {
-      engine: 'sqlite',
+      engine: 'postgresql',
       status: 'connected',
     },
   });
@@ -139,7 +139,7 @@ apiRouter.post('/vision/analyze', async (req: Request, res: Response) => {
 
   try {
     const analysis = await analyzeImageScene({
-      detailed: getStoredSettings().responseLength === 'detailed',
+      detailed: (await getStoredSettings()).responseLength === 'detailed',
       spokenOnly: parsed.data.spokenOnly,
       imageBase64: parsed.data.imageBase64,
       mimeType: parsed.data.mimeType,
@@ -147,14 +147,14 @@ apiRouter.post('/vision/analyze', async (req: Request, res: Response) => {
     });
 
     if (parsed.data.saveToConversation) {
-      addConversationEntry({
+      await addConversationEntry({
         role: 'user',
         content: parsed.data.focusPrompt?.trim()
           ? `Describe this image with focus on: ${parsed.data.focusPrompt.trim()}`
           : 'Describe my current surroundings from this image.',
         sourceType: 'vision',
       });
-      addConversationEntry({
+      await addConversationEntry({
         role: 'assistant',
         content: analysis.summary,
         sourceType: 'vision',
@@ -226,8 +226,8 @@ apiRouter.post('/vision/ask', async (req: Request, res: Response) => {
       imageBase64 ? "I can't see the item clearly yet. Could you show me another angle?" :
       "Please show me the item with the camera or tell me where you left it.");
     const sourceType = visualMemory && imageBase64 ? 'vision' : 'system';
-    addConversationEntry({ role: 'user', content: question, sourceType });
-    addConversationEntry({ role: 'assistant', content: answerText, sourceType });
+    await addConversationEntry({ role: 'user', content: question, sourceType });
+    await addConversationEntry({ role: 'assistant', content: answerText, sourceType });
 
     res.json({
       answer: answerText,
@@ -256,7 +256,7 @@ apiRouter.post('/vision/ask', async (req: Request, res: Response) => {
     // Search memory only when the user explicitly enables it, asks a recall
     // question, or the question shares meaningful content with a saved record.
     const recallFocused = isRecallQuestion(question);
-    const shouldSearchMemory = includeMemory || recallFocused || hasPotentialMemoryMatch(question);
+    const shouldSearchMemory = includeMemory || recallFocused || await hasPotentialMemoryMatch(question);
     let memoryUnavailable = false;
 
     if (shouldSearchMemory) {
@@ -320,7 +320,7 @@ apiRouter.post('/vision/ask', async (req: Request, res: Response) => {
     if (!imageBase64) {
       // No live image provided: answer strictly from persistent memory with clear safety caveats.
       if (recallFocused && recalledMemories.length > 0) {
-        const topFull = getMemoryById(recalledMemories[0].id);
+        const topFull = await getMemoryById(recalledMemories[0].id);
         const topRecord = topFull ?? {
           id: recalledMemories[0].id,
           description: recalledMemories[0].description,
@@ -341,7 +341,7 @@ apiRouter.post('/vision/ask', async (req: Request, res: Response) => {
         sourceType = 'memory';
       } else if (isVisionConfigured()) {
         answer = await answerVisionQuestion({
-          detailed: getStoredSettings().responseLength === 'detailed',
+          detailed: (await getStoredSettings()).responseLength === 'detailed',
           question,
           memoryContextText: recalledMemories.length > 0 ? memoryContextText : undefined,
           liveSceneContextText,
@@ -355,7 +355,7 @@ apiRouter.post('/vision/ask', async (req: Request, res: Response) => {
     } else {
       // Current image provided: current visual evidence takes priority over old memories.
       answer = await answerVisionQuestion({
-        detailed: getStoredSettings().responseLength === 'detailed',
+        detailed: (await getStoredSettings()).responseLength === 'detailed',
         question,
         imageBase64,
         mimeType,
@@ -377,12 +377,12 @@ apiRouter.post('/vision/ask', async (req: Request, res: Response) => {
       provider: m.provider,
     }));
 
-    addConversationEntry({
+    await addConversationEntry({
       role: 'user',
       content: question,
       sourceType: imageBase64 ? 'vision' : 'memory',
     });
-    addConversationEntry({
+    await addConversationEntry({
       role: 'assistant',
       content: answer,
       sourceType,
@@ -421,7 +421,7 @@ apiRouter.post('/memory/retain', async (req: Request, res: Response) => {
     });
 
     const formattedTs = formatReadableTimestamp(result.memory.createdAt);
-    addConversationEntry({
+    await addConversationEntry({
       role: 'assistant',
       content: `Saved to ${result.providerLabel} on ${formattedTs}: "${result.memory.description}"`,
       sourceType: 'memory',
@@ -478,7 +478,7 @@ apiRouter.post('/memory/compare', async (req: Request, res: Response) => {
   let referencedMemory = null;
 
   if (parsed.data.memoryId) {
-    referencedMemory = getMemoryById(parsed.data.memoryId);
+    referencedMemory = await getMemoryById(parsed.data.memoryId);
     if (!referencedMemory) {
       res.status(404).json({ error: 'Selected saved observation was not found.' });
       return;
@@ -494,7 +494,7 @@ apiRouter.post('/memory/compare', async (req: Request, res: Response) => {
 
   try {
     const comparison = await compareImageWithObservation({
-      detailed: getStoredSettings().responseLength === 'detailed',
+      detailed: (await getStoredSettings()).responseLength === 'detailed',
       previousObservation,
       previousTimestamp,
       currentImageBase64: parsed.data.currentImageBase64,
@@ -514,12 +514,12 @@ apiRouter.post('/memory/compare', async (req: Request, res: Response) => {
   }
 });
 
-apiRouter.get('/memory/history', (req: Request, res: Response) => {
+apiRouter.get('/memory/history', async (req: Request, res: Response) => {
   const search = typeof req.query.search === 'string' ? req.query.search : undefined;
   const category = typeof req.query.category === 'string' ? req.query.category : undefined;
   const source = typeof req.query.source === 'string' ? req.query.source : undefined;
 
-  const memories = listMemories({ search, category, source });
+  const memories = await listMemories({ search, category, source });
   const status = getHindsightStatus();
 
   res.json({
@@ -529,7 +529,7 @@ apiRouter.get('/memory/history', (req: Request, res: Response) => {
   });
 });
 
-apiRouter.patch('/memory/:memoryId', (req: Request, res: Response) => {
+apiRouter.patch('/memory/:memoryId', async (req: Request, res: Response) => {
   const memoryId = String(req.params.memoryId || '').trim();
   if (!memoryId) {
     res.status(400).json({ error: 'Memory ID is required.' });
@@ -542,7 +542,7 @@ apiRouter.patch('/memory/:memoryId', (req: Request, res: Response) => {
     return;
   }
 
-  const updated = updateMemoryRow(memoryId, parsed.data);
+  const updated = await updateMemoryRow(memoryId, parsed.data);
   if (!updated) {
     res.status(404).json({ error: 'Memory observation not found.' });
     return;
@@ -570,32 +570,32 @@ apiRouter.delete('/memory/:memoryId', async (req: Request, res: Response) => {
   }
 });
 
-apiRouter.get('/conversation', (_req: Request, res: Response) => {
-  const entries = listConversationEntries(60);
+apiRouter.get('/conversation', async (_req: Request, res: Response) => {
+  const entries = await listConversationEntries(60);
   res.json({ entries });
 });
 
-apiRouter.delete('/conversation', (_req: Request, res: Response) => {
-  clearConversationEntries();
+apiRouter.delete('/conversation', async (_req: Request, res: Response) => {
+  await clearConversationEntries();
   res.json({ cleared: true });
 });
 
-apiRouter.get('/settings', (_req: Request, res: Response) => {
+apiRouter.get('/settings', async (_req: Request, res: Response) => {
   res.json({
-    settings: getStoredSettings(),
+    settings: await getStoredSettings(),
     memoryStatus: getHindsightStatus(),
     visionConfigured: isVisionConfigured(),
   });
 });
 
-apiRouter.patch('/settings', (req: Request, res: Response) => {
+apiRouter.patch('/settings', async (req: Request, res: Response) => {
   const parsed = SettingsUpdateRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: formatValidationError(parsed.error) });
     return;
   }
 
-  const updated = saveStoredSettings(parsed.data);
+  const updated = await saveStoredSettings(parsed.data);
   res.json({
     settings: updated,
     memoryStatus: getHindsightStatus(),

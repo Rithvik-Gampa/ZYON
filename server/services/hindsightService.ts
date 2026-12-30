@@ -6,9 +6,8 @@ import {
   createMemoryRow,
   deleteMemoryRow,
   getMemoryDeletionTarget,
-  getStoredSettings,
   listMemories,
-} from '../database/sqlite.ts';
+} from '../database/postgres.ts';
 import type {
   MemoryCategory,
   MemoryProvider,
@@ -71,8 +70,7 @@ function getHindsightConfig() {
   const apiKey = (process.env.HINDSIGHT_API_KEY || '').trim();
   const baseUrlRaw = (process.env.HINDSIGHT_BASE_URL || '').trim();
   const baseUrl = baseUrlRaw ? normalizeBaseUrl(baseUrlRaw) : null;
-  const settings = getStoredSettings();
-  const bankId = (process.env.HINDSIGHT_BANK_ID || settings.hindsightBankId || DEFAULT_BANK_ID)
+   const bankId = (process.env.HINDSIGHT_BANK_ID || DEFAULT_BANK_ID)
     .trim()
     .replace(/[^a-zA-Z0-9_-]/g, '-');
 
@@ -94,7 +92,7 @@ export function getHindsightStatus(): HindsightStatus {
     configured: cfg.configured,
     mode: cfg.configured ? 'hindsight' : 'demo',
     provider: cfg.configured ? 'hindsight' : 'sqlite_demo',
-    providerLabel: cfg.configured ? 'Hindsight Persistent Memory' : 'SQLite Demo Memory (Fallback)',
+    providerLabel: cfg.configured ? 'Hindsight Persistent Memory' : 'PostgreSQL Demo Memory (Fallback)',
     baseUrlConfigured: cfg.baseUrlConfigured,
     apiKeyConfigured: cfg.apiKeyConfigured,
     bankId: cfg.bankId,
@@ -233,7 +231,7 @@ export async function retainMemory(input: {
 
       // Retain can extract multiple facts. Their source document is the one
       // stable deletion target shared by all facts from this observation.
-      const memory = createMemoryRow({
+      const memory = await createMemoryRow({
         description: input.description,
         category: input.category,
         source: input.source,
@@ -257,7 +255,7 @@ export async function retainMemory(input: {
     }
   }
    
-  const memory = createMemoryRow({
+  const memory = await createMemoryRow({
     
     description: input.description,
     category: input.category,
@@ -272,9 +270,9 @@ export async function retainMemory(input: {
   return {
     memory,
     mode: 'demo',
-    providerLabel: 'SQLite Demo Memory (Fallback)',
+    providerLabel: 'PostgreSQL Demo Memory (Fallback)',
     notice:
-      'Saved in local SQLite demo memory because Hindsight credentials (HINDSIGHT_API_KEY and HINDSIGHT_BASE_URL) are not configured on the server.',
+      'Saved in PostgreSQL demo memory because Hindsight credentials (HINDSIGHT_API_KEY and HINDSIGHT_BASE_URL) are not configured on the server.',
   };
 }
 
@@ -322,7 +320,7 @@ export async function recallMemories(
             ? payload.memories
             : [];
 
-      const localMemories = listMemories();
+      const localMemories = await listMemories();
       const mapped: RecallResultItem[] = [];
 
       for (const entry of rawList.slice(0, limit)) {
@@ -373,7 +371,7 @@ export async function recallMemories(
         });
       }
 
-const localMatches = listMemories()
+const localMatches = (await listMemories())
   .map((memory) => ({
     memory,
     score: scoreLocalMemory(tokenizeQuery(query), query, memory),
@@ -409,7 +407,7 @@ return {
     }
   }
 
-  const allLocal = listMemories();
+  const allLocal = await listMemories();
   const tokens = tokenizeQuery(query);
   const scored = allLocal
     .map((memory) => ({
@@ -424,9 +422,9 @@ return {
   return {
     results: scored,
     mode: 'demo',
-    providerLabel: 'SQLite Demo Memory (Fallback)',
+    providerLabel: 'PostgreSQL Demo Memory (Fallback)',
     notice:
-      'Retrieved from local SQLite demo memory (Hindsight API credentials are not configured).',
+      'Retrieved from PostgreSQL demo memory (Hindsight API credentials are not configured).',
   };
 }
 
@@ -437,7 +435,7 @@ export async function removeMemory(memoryId: string): Promise<{
   message: string;
   errorStatus?: number;
 }> {
-  const target = getMemoryDeletionTarget(memoryId);
+  const target = await getMemoryDeletionTarget(memoryId);
   if (!target) {
     return {
       deleted: false, remoteDeleted: false, errorStatus: 404,
@@ -447,10 +445,10 @@ export async function removeMemory(memoryId: string): Promise<{
   }
 
   if (target.provider === 'sqlite_demo') {
-    const deleted = deleteMemoryRow(memoryId);
+    const deleted = await deleteMemoryRow(memoryId);
     return {
       deleted, remoteDeleted: false, mode: 'demo',
-      message: deleted ? 'Observation deleted from SQLite demo memory.' : 'Observation could not be deleted.',
+      message: deleted ? 'Observation deleted from PostgreSQL demo memory.' : 'Observation could not be deleted.',
     };
   }
 
@@ -510,7 +508,7 @@ export async function removeMemory(memoryId: string): Promise<{
       if (removal.data?.success !== true || removal.data.document_id !== documentId) {
         return keep('Hindsight did not confirm deletion of the selected document.');
       }
-      if (!target.bankId) bindMemoryBank(memoryId, bankId);
+      if (!target.bankId) await bindMemoryBank(memoryId, bankId);
     }
 
     const lookup = await verify(document);
@@ -536,7 +534,7 @@ export async function removeMemory(memoryId: string): Promise<{
     return keep('Hindsight has not confirmed removal of the linked memories.');
   }
 
-  const deleted = deleteMemoryRow(memoryId);
+  const deleted = await deleteMemoryRow(memoryId);
   return {
     deleted, remoteDeleted: true, mode: 'hindsight',
     message: deleted

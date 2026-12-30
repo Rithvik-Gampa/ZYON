@@ -9,7 +9,7 @@ import { setDefaultResultOrder } from 'node:dns';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { createServer as createViteServer } from 'vite';
 import { apiRouter } from './server/routes/api.ts';
-import { getDb } from './server/database/sqlite.ts';
+import { getDb } from './server/database/postgres.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -19,37 +19,41 @@ const privateFile = /(?:^|[/\\])(?:\.env[^/\\]*|\.npmrc|\.yarnrc\.yml|\.git|\.ve
 async function startServer() {
   // Some Windows networks advertise IPv6 without a working upstream route.
   if (process.platform === 'win32') setDefaultResultOrder('ipv4first');
-  // Initialize SQLite database schema on startup.
-  getDb();
 
-const app = express();
+  // Initialize the PostgreSQL connection and create required tables on startup.
+  await getDb();
 
-if (isProduction) {
-  app.set('trust proxy', 1);
-}
+  const app = express();
 
-const server = createServer(app);
-app.disable('x-powered-by');
+  if (isProduction) {
+    app.set('trust proxy', 1);
+  }
 
-  // The local SQLite store belongs to one user. Never trust a forwarded host.
+  const server = createServer(app);
+  app.disable('x-powered-by');
+
+  // In development, accept only local requests. Render production requests
+  // are accepted through the trusted proxy configured above.
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-const host = req.headers.host ?? '';
 
-if (!isProduction && (
-  !localHost.test(host) ||
-  req.headers.forwarded ||
-  req.headers['x-forwarded-for']
-)) {
-  res.status(403).json({ error: 'This server accepts local requests only.' });
-  return;
-}
+    const host = req.headers.host ?? '';
 
-if (isProduction && !host) {
-  res.status(403).json({ error: 'Invalid request host.' });
-  return;
-}
+    if (!isProduction && (
+      !localHost.test(host) ||
+      req.headers.forwarded ||
+      req.headers['x-forwarded-for']
+    )) {
+      res.status(403).json({ error: 'This server accepts local requests only.' });
+      return;
+    }
+
+    if (isProduction && !host) {
+      res.status(403).json({ error: 'Invalid request host.' });
+      return;
+    }
+
     // Check before both Vite middleware and the production SPA fallback.
     let pathname: string;
     try {
@@ -58,29 +62,31 @@ if (isProduction && !host) {
       res.status(400).json({ error: 'Invalid request path.' });
       return;
     }
+
     if (privateFile.test(pathname)) {
       res.status(404).end();
       return;
     }
+
     next();
   });
 
-app.use('/api', (req: Request, res: Response, next: NextFunction) => {
-  res.setHeader('Cache-Control', 'private, no-store');
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-store');
 
-  const origin = req.headers.origin;
-  const expectedOrigin = `${req.protocol}://${req.headers.host}`;
+    const origin = req.headers.origin;
+    const expectedOrigin = `${req.protocol}://${req.headers.host}`;
 
-  if (
-    (origin && origin !== expectedOrigin) ||
-    req.headers['sec-fetch-site'] === 'cross-site'
-  ) {
-    res.status(403).json({ error: 'Invalid API request origin.' });
-    return;
-  }
+    if (
+      (origin && origin !== expectedOrigin) ||
+      req.headers['sec-fetch-site'] === 'cross-site'
+    ) {
+      res.status(403).json({ error: 'Invalid API request origin.' });
+      return;
+    }
 
-  next();
-});
+    next();
+  });
 
   app.use('/api/tts', express.json({ limit: '8kb' }));
   app.use('/api', express.json({ limit: '15mb' }), apiRouter);
@@ -115,12 +121,16 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
 
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) return next(err);
+
     // Body-parser errors can carry the submitted body. Only expose fixed messages.
     const status = (err as { status?: number } | null)?.status;
+
     if (status === 413) {
-      res.status(413).json({ error: req.path.startsWith('/api/tts')
-        ? 'Speech request too large. Please use a shorter message.'
-        : 'The request is too large. Please capture or choose a smaller image.' });
+      res.status(413).json({
+        error: req.path.startsWith('/api/tts')
+          ? 'Speech request too large. Please use a shorter message.'
+          : 'The request is too large. Please capture or choose a smaller image.',
+      });
     } else if (status === 400) {
       res.status(400).json({ error: 'Invalid JSON request body.' });
     } else if (status === 415) {
@@ -130,7 +140,7 @@ app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     }
   });
 
-server.listen(PORT, '0.0.0.0', () => {
+  server.listen(PORT, '0.0.0.0', () => {
     const address = server.address();
     const port = address && typeof address === 'object' ? address.port : PORT;
     console.log(`${BRAND.name} running on http://localhost:${port}`);
