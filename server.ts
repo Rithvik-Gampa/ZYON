@@ -22,19 +22,34 @@ async function startServer() {
   // Initialize SQLite database schema on startup.
   getDb();
 
-  const app = express();
-  const server = createServer(app);
-  app.disable('x-powered-by');
+const app = express();
+
+if (isProduction) {
+  app.set('trust proxy', 1);
+}
+
+const server = createServer(app);
+app.disable('x-powered-by');
 
   // The local SQLite store belongs to one user. Never trust a forwarded host.
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    const host = req.headers.host ?? '';
-    if (!localHost.test(host) || req.headers.forwarded || req.headers['x-forwarded-for']) {
-      res.status(403).json({ error: 'This server accepts local requests only.' });
-      return;
-    }
+const host = req.headers.host ?? '';
+
+if (!isProduction && (
+  !localHost.test(host) ||
+  req.headers.forwarded ||
+  req.headers['x-forwarded-for']
+)) {
+  res.status(403).json({ error: 'This server accepts local requests only.' });
+  return;
+}
+
+if (isProduction && !host) {
+  res.status(403).json({ error: 'Invalid request host.' });
+  return;
+}
     // Check before both Vite middleware and the production SPA fallback.
     let pathname: string;
     try {
@@ -50,15 +65,22 @@ async function startServer() {
     next();
   });
 
-  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-    const origin = req.headers.origin;
-    if ((origin && origin !== 'http://' + req.headers.host) || req.headers['sec-fetch-site'] === 'cross-site') {
-      res.status(403).json({ error: 'Open Zyon locally to use the API.' });
-      return;
-    }
-    next();
-  });
+app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+
+  const origin = req.headers.origin;
+  const expectedOrigin = `${req.protocol}://${req.headers.host}`;
+
+  if (
+    (origin && origin !== expectedOrigin) ||
+    req.headers['sec-fetch-site'] === 'cross-site'
+  ) {
+    res.status(403).json({ error: 'Invalid API request origin.' });
+    return;
+  }
+
+  next();
+});
 
   app.use('/api/tts', express.json({ limit: '8kb' }));
   app.use('/api', express.json({ limit: '15mb' }), apiRouter);
@@ -108,7 +130,7 @@ async function startServer() {
     }
   });
 
-  server.listen(PORT, '127.0.0.1', () => {
+server.listen(PORT, '0.0.0.0', () => {
     const address = server.address();
     const port = address && typeof address === 'object' ? address.port : PORT;
     console.log(`${BRAND.name} running on http://localhost:${port}`);

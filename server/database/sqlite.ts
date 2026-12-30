@@ -14,7 +14,7 @@ import type {
   MemorySource,
 } from '../models/schemas.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
 const DB_PATH = path.join(DATA_DIR, 'contextsight.db');
 
 let dbInstance: DatabaseSync | null = null;
