@@ -1,0 +1,250 @@
+/* Speech transport stays within reach while the tools panel is shut. */
+.vt, .vt-line, .vt-playback, .vt-trigger, .vt-shortcut, .vt-action, .vt-welcome-actions {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.vt {
+  flex-wrap: wrap;
+  max-width: 100%;
+  justify-content: flex-end;
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+.vt-trigger, .vt-shortcut, .vt-action {
+  min-height: 48px;
+  min-width: 48px;
+  padding: .45rem .8rem;
+  border-radius: 999px;
+  font-size: .92rem;
+  line-height: 1.3;
+  text-align: left;
+  transition: background-color .17s, border-color .17s, color .17s;
+}
+
+.vt svg {
+  flex: none;
+}
+
+.vt-trigger {
+  justify-content: center;
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+
+.vt-trigger[data-warning] svg, .vt-notice[data-warning] {
+  color: var(--warning);
+}
+
+.vt-trigger:hover, .vt-trigger[aria-expanded="true"], .vt-action:hover:enabled {
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--line);
+}
+
+.vt-shortcut, .vt > .vt-playback {
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--cyan);
+  background: var(--surface);
+  justify-content: center;
+}
+
+.vt-shortcut:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.vt-line {
+  justify-content: space-between;
+}
+
+.vt-playback {
+  gap: 0;
+}
+
+.vt .icon-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.vt-playback .icon-btn, .vt-notice .icon-btn, .vt-header .icon-btn {
+  background: transparent;
+  border-color: transparent;
+}
+
+.vt-playback .icon-btn:enabled:hover, .vt-notice .icon-btn:hover, .vt-header .icon-btn:hover {
+  color: var(--cyan);
+  background: var(--field);
+}
+
+/* Native popover handles light dismissal, Escape and top-layer stacking. */
+.vt-panel {
+  --vt-gap: max(1rem, env(safe-area-inset-right));
+  --vt-offset: max(4.8rem, calc(env(safe-area-inset-bottom) + 60px));
+  position: fixed;
+  z-index: 40;
+  inset: auto var(--vt-gap) calc(var(--vt-bottom, 0px) + var(--vt-offset)) auto;
+  width: min(23rem, calc(100vw - 2 * var(--vt-gap)));
+  max-height: calc(var(--vt-height, 100dvh) - var(--vt-offset) - max(1rem, env(safe-area-inset-top)));
+  margin: 0;
+  padding: 0 .8rem .8rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 4.5rem 0 .8rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(26px);
+  overflow-wrap: anywhere;
+  font-size: .95rem;
+  line-height: 1.45;
+}
+
+.vt-panel:popover-open {
+  animation: vt-open .26s cubic-bezier(.2, .8, .25, 1);
+}
+
+@keyframes vt-open {
+  from { opacity: 0; transform: translateY(9px) scale(.985); }
+}
+
+.vt-header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin-inline: -.8rem;
+  padding: .45rem .75rem .45rem 1.25rem;
+  background: var(--surface);
+  backdrop-filter: blur(24px);
+}
+
+.vt-header h2 {
+  font: 600 1.18rem/1.25 var(--font-display);
+  letter-spacing: -.025em;
+}
+
+.vt-notice {
+  color: var(--text);
+  border: 1px solid var(--line);
+  background: var(--field);
+  border-radius: 14px;
+  margin-block: 0 .6rem;
+  padding: .25rem;
+  font-size: .9rem;
+}
+
+.vt-notice h3 {
+  font-weight: 650;
+  margin: .5rem .6rem 0;
+}
+
+.vt-notice p, .vt-welcome-actions {
+  margin: .5rem .6rem;
+}
+
+.vt-welcome-actions {
+  flex-wrap: wrap;
+}
+
+.vt-player {
+  padding: .2rem .25rem .2rem .7rem;
+  border-block: 1px solid var(--line);
+  margin-bottom: .35rem;
+  font-size: .9rem;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+
+.vt-action {
+  gap: .8rem;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  padding: .5rem .7rem;
+  font-size: 1rem;
+}
+
+.vt-action svg:first-child {
+  color: var(--accent);
+}
+
+.vt-action[aria-pressed="true"], .vt-action[aria-expanded="true"], .vt-notice .vt-action {
+  color: var(--cyan);
+}
+
+.vt-end {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: .85rem;
+  transition: transform .18s;
+}
+
+.vt-action[aria-expanded="true"] .vt-end {
+  transform: rotate(90deg);
+}
+
+.vt-command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: .4rem;
+  padding-block: .3rem;
+}
+
+.vt-command input {
+  min-width: 0;
+  width: 100%;
+  font-size: max(16px, 1rem);
+}
+
+.vt-note {
+  margin: .3rem .7rem .5rem;
+  font-size: .9rem;
+  color: var(--muted);
+}
+
+.vt-note svg {
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: .35rem;
+}
+
+.vt-status {
+  border-top: 1px solid var(--line);
+  padding-top: .7rem;
+}
+
+.high-contrast-boost .vt :is(.vt-trigger, .vt-action, .icon-btn) {
+  border-color: var(--line-strong);
+}
+
+@media (max-width: 720px), (max-height: 600px) {
+  .vt-panel {
+    --vt-gap: max(.65rem, env(safe-area-inset-right));
+    --vt-offset: max(.65rem, env(safe-area-inset-bottom));
+  }
+
+  .vt[data-expanded-tools] :is(.vt-trigger, .vt-shortcut) {
+    padding: 0;
+  }
+
+  .vt[data-expanded-tools] :is(.vt-trigger, .vt-shortcut) span {
+    display: none;
+  }
+}
+
+@media (max-width: 379px) {
+  .vt-trigger {
+    padding: 0;
+  }
+
+  .vt-trigger span {
+    display: none;
+  }
+}

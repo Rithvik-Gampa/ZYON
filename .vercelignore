@@ -1,0 +1,38 @@
+# Secrets and machine-local configuration
+.env*
+.vercel/
+.git/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Never upload user data, media captures or diagnostic output
+data/
+**/data/**
+*.db
+*.db-*
+*.db.bak
+*.sqlite*
+uploads/
+recordings/
+captures/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.webm
+*.har
+playwright-report/
+test-results/
+*.log
+
+# Vercel installs dependencies and builds from source
+*.backup.ts
+node_modules/
+dist/
+build/
+coverage/
+.DS_Store
+Thumbs.db

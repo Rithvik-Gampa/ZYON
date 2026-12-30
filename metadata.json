@@ -1,0 +1,5 @@
+{
+  "name": "Zyon",
+  "description": "See. Remember. Understand. An accessibility-focused visual assistant with persistent memory powered by Hindsight and multimodal vision AI.",
+  "requestFramePermissions": ["camera", "microphone"]
+}

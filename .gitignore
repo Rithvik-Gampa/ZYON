@@ -1,0 +1,48 @@
+# Server credentials and local deployment state
+.env
+.env.*
+.env*
+!.env.example
+.vercel/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local memory, SQLite sidecars and backups
+data/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db.bak
+*.sqlite.bak
+*.sqlite3.bak
+
+# Private captures and diagnostic exports
+uploads/
+recordings/
+captures/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.webm
+*.har
+playwright-report/
+test-results/
+
+# Dependencies and generated files
+*.backup.ts
+node_modules/
+build/
+dist/
+coverage/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,36 @@
+.orb-flight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 5;
+  transform-origin: center;
+  will-change: transform;
+}
+.orb-flight[data-dock="hidden"] { display: none; }
+.orb-flight canvas {
+  position: absolute;
+  left: -250px;
+  top: -250px;
+  width: 500px;
+  height: 500px;
+  max-width: none;
+}
+.orb-flight[data-formed="true"] canvas {
+  animation: condense 820ms cubic-bezier(.12,.74,.22,1) both;
+}
+.orb-flight::before {
+  content: "";
+  position: absolute;
+  width: 820px;
+  height: 740px;
+  left: -410px;
+  top: -370px;
+  background: radial-gradient(ellipse at center, rgb(87 85 253 / 17%), rgb(36 80 230 / 10%) 36%, transparent 70%);
+}
+@keyframes condense {
+  from { opacity: .15; transform: scale(.78); }
+  to { opacity: 1; transform: scale(1); }
+}
